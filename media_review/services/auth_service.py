@@ -48,12 +48,8 @@ class AuthService:
             user["password_hash"]
         ):
             raise ValueError("Invalid username or password.")
-
-        # Generate JWT after successful authentication
         token = create_access_token(
             user["id"],
             user["username"]
         )
-
-        # Return token to CLI; do not save it in .env
         return token

@@ -7,13 +7,10 @@ from media_review.database.connection import get_connection
 class ReviewRepository:
 
     def add_or_update(self, user_id, media_id, rating, comment):
-        # SQLite allows only one writer at a time.
         for attempt in range(4):
             try:
                 with get_connection() as conn:
                     conn.execute("BEGIN IMMEDIATE")
-
-                    # 1. Check whether the media exists.
                     media = conn.execute(
                         "SELECT title FROM media WHERE id=?",
                         (media_id,)
@@ -23,8 +20,6 @@ class ReviewRepository:
                         raise ValueError(
                             f"Media ID {media_id} does not exist."
                         )
-
-                    # 2. Check whether this review already exists.
                     existing = conn.execute("""
                         SELECT id
                         FROM reviews
@@ -32,8 +27,6 @@ class ReviewRepository:
                     """, (user_id, media_id)).fetchone()
 
                     was_updated = existing is not None
-
-                    # 3. Insert or update the review.
                     conn.execute("""
                         INSERT INTO reviews
                             (user_id, media_id, rating, comment)
@@ -44,25 +37,17 @@ class ReviewRepository:
                             comment = excluded.comment,
                             updated_at = datetime('now')
                     """, (user_id, media_id, rating, comment))
-
-                    # 4. Retrieve the review ID.
                     row = conn.execute("""
                         SELECT id
                         FROM reviews
                         WHERE user_id=? AND media_id=?
                     """, (user_id, media_id)).fetchone()
-
-                    # 5. Retrieve the reviewer's username.
                     reviewer = conn.execute("""
                         SELECT username
                         FROM users
                         WHERE id=?
                     """, (user_id,)).fetchone()
-
-                    # 6. Commit the transaction.
                     conn.commit()
-
-                    # 7. Return review information.
                     return {
                         "review_id": row["id"],
                         "media_title": media["title"],
@@ -78,69 +63,6 @@ class ReviewRepository:
                     continue
 
                 raise
-
-    # def add_or_update(self, user_id, media_id, rating, comment):
-    #     # SQLite allows only one writer at a time.
-    #     for attempt in range(4):
-    #         try:
-    #             with get_connection() as conn:
-    #                 conn.execute("BEGIN IMMEDIATE")
-
-    #                 # 1. Check whether the media exists.
-    #                 media = conn.execute(
-    #                     "SELECT title FROM media WHERE id=?",
-    #                     (media_id,)
-    #                 ).fetchone()
-
-    #                 if not media:
-    #                     raise ValueError(
-    #                         f"Media ID {media_id} does not exist."
-    #                     )
-
-    #                 # 2. Insert a new review or update an existing review.
-    #                 conn.execute("""
-    #                     INSERT INTO reviews
-    #                         (user_id, media_id, rating, comment)
-    #                     VALUES (?, ?, ?, ?)
-    #                     ON CONFLICT(user_id, media_id)
-    #                     DO UPDATE SET
-    #                         rating = excluded.rating,
-    #                         comment = excluded.comment,
-    #                         updated_at = datetime('now')
-    #                 """, (user_id, media_id, rating, comment))
-
-    #                 # 3. Retrieve the review ID.
-    #                 row = conn.execute("""
-    #                     SELECT id
-    #                     FROM reviews
-    #                     WHERE user_id=? AND media_id=?
-    #                 """, (user_id, media_id)).fetchone()
-
-    #                 # 4. Retrieve the reviewer's username.
-    #                 reviewer = conn.execute("""
-    #                     SELECT username
-    #                     FROM users
-    #                     WHERE id=?
-    #                 """, (user_id,)).fetchone()
-
-    #                 # 5. Commit the transaction.
-    #                 conn.commit()
-
-    #                 # 6. Return review information to ReviewService.
-    #                 return {
-    #                     "review_id": row["id"],
-    #                     "media_title": media["title"],
-    #                     "reviewer_username": reviewer["username"],
-    #                     "rating": rating,
-    #                     "comment": comment
-    #                 }
-
-    #         except Exception as exc:
-    #             if "locked" in str(exc).lower() and attempt < 3:
-    #                 time.sleep(0.15 * (attempt + 1))
-    #                 continue
-
-    #             raise
 
     def reviews_for_media(self, media_id):
         with get_connection() as conn:

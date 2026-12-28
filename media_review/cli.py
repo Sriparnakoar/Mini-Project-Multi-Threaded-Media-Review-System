@@ -71,7 +71,11 @@ def build_parser():
     group.add_argument("--register", action="store_true")
     group.add_argument("--login", action="store_true")
     group.add_argument("--logout", action="store_true")
-
+    group.add_argument(
+        "--notification-history",
+        action="store_true",
+        help="Display all read and unread notifications"
+    )
     group.add_argument("--list", action="store_true")
     group.add_argument("--search", metavar="TITLE")
 
@@ -146,28 +150,134 @@ def print_rows(rows):
 def submit_bulk(path, user_id, workers):
     if workers < 1 or workers > 32:
         raise ValueError("--workers must be between 1 and 32.")
+
     service = ReviewService()
+
     with open(path, newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
+
+        if not reader.fieldnames:
+            raise ValueError("CSV file is empty or missing headers.")
+
+        reader.fieldnames = [
+            name.strip().lower() if name else ""
+            for name in reader.fieldnames
+        ]
+
         required = {"media_id", "rating", "comment"}
-        if not reader.fieldnames or not required.issubset({x.strip() for x in reader.fieldnames}):
-            raise ValueError("CSV must have headers: media_id,rating,comment")
+
+        if not required.issubset(set(reader.fieldnames)):
+            raise ValueError(
+                "CSV must have headers: media_id,rating,comment"
+            )
+
         rows = list(reader)
-    def one(index, row):
+
+    valid_rows = []
+    results = []
+    seen_media_ids = set()
+
+    for index, row in enumerate(rows, start=2):
         try:
             media_id = int(row["media_id"])
-            result = service.add_review(user_id, media_id, row["rating"], row["comment"])
-            return index, True, f"Row {index}: saved review #{result['review_id']} for media {media_id}"
+
+            if media_id in seen_media_ids:
+                results.append((
+                    index,
+                    "failed",
+                    f"Row {index}: duplicate media ID {media_id} "
+                    "in this CSV."
+                ))
+                continue
+
+            seen_media_ids.add(media_id)
+
+            valid_rows.append((index, row, media_id))
+
+        except (TypeError, ValueError):
+            results.append((
+                index,
+                "failed",
+                f"Row {index}: media_id must be a valid integer."
+            ))
+
+    # Step 3: Process unique valid rows concurrently.
+    def one(index, row, media_id):
+        try:
+            result = service.add_review(
+                user_id,
+                media_id,
+                row["rating"],
+                row["comment"]
+            )
+
+            if result["was_updated"]:
+                status = "updated"
+                message = (
+                    f"Row {index}: updated review "
+                    f"#{result['review_id']} for media {media_id}"
+                )
+            else:
+                status = "created"
+                message = (
+                    f"Row {index}: created review "
+                    f"#{result['review_id']} for media {media_id}"
+                )
+
+            return index, status, message
+
         except Exception as exc:
-            return index, False, f"Row {index}: {exc}"
-    results = []
+            return index, "failed", f"Row {index}: {exc}"
+
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(one, i, row) for i, row in enumerate(rows, 2)]
+        futures = [
+            pool.submit(one, index, row, media_id)
+            for index, row, media_id in valid_rows
+        ]
+
         for future in as_completed(futures):
             results.append(future.result())
-    for _, _, message in sorted(results):
+
+    # Step 4: Display results in original CSV row order.
+    results.sort(key=lambda item: item[0])
+
+    for _, _, message in results:
         print(message)
-    print(f"Bulk complete: {sum(ok for _,ok,_ in results)} succeeded, {sum(not ok for _,ok,_ in results)} failed.")
+
+    created = sum(status == "created" for _, status, _ in results)
+    updated = sum(status == "updated" for _, status, _ in results)
+    failed = sum(status == "failed" for _, status, _ in results)
+
+    print(
+        f"Bulk complete: {created} created, "
+        f"{updated} updated, {failed} failed."
+    )
+
+# def submit_bulk(path, user_id, workers):
+#     if workers < 1 or workers > 32:
+#         raise ValueError("--workers must be between 1 and 32.")
+#     service = ReviewService()
+#     with open(path, newline="", encoding="utf-8-sig") as f:
+#         reader = csv.DictReader(f)
+#         required = {"media_id", "rating", "comment"}
+#         if not reader.fieldnames or not required.issubset({x.strip() for x in reader.fieldnames}):
+#             raise ValueError("CSV must have headers: media_id,rating,comment")
+#         rows = list(reader)
+#     def one(index, row):
+#         try:
+#             media_id = int(row["media_id"])
+#             result = service.add_review(user_id, media_id, row["rating"], row["comment"])
+#             return index, True, f"Row {index}: saved review #{result['review_id']} for media {media_id}"
+#         except Exception as exc:
+#             return index, False, f"Row {index}: {exc}"
+#     results = []
+#     with ThreadPoolExecutor(max_workers=workers) as pool:
+#         futures = [pool.submit(one, i, row) for i, row in enumerate(rows, 2)]
+#         for future in as_completed(futures):
+#             results.append(future.result())
+#     for _, _, message in sorted(results):
+#         print(message)
+#     print(f"Bulk complete: {sum(ok for _,ok,_ in results)} succeeded, {sum(not ok for _,ok,_ in results)} failed.")
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
@@ -242,17 +352,6 @@ def main(argv=None):
                     "there is no matching content."
                     "\nTry adding more media to discover new recommendations."
                 )
-
-        # elif args.recommend is not None:
-        #     if not UserRepository().by_id(args.recommend):
-        #         raise ValueError("User ID does not exist.")
-
-        #     print_rows(
-        #         ReviewRepository().recommendations(
-        #             args.recommend, args.limit
-        #         )
-        #     )
-
         elif args.notification is not None:
             user = authenticate(load_token(args))
 
@@ -268,7 +367,28 @@ def main(argv=None):
                 user["id"],
                 [r["id"] for r in rows]
             )
+        elif args.notification_history:
+            user = authenticate(load_token(args))
 
+            notifications = NotificationRepository().list_history_for_user(
+                user["id"]
+            )
+
+            if notifications:
+                print("\nNotification History:\n")
+
+                for notification in notifications:
+                    status = (
+                        "READ" if notification["is_read"] else "UNREAD"
+                    )
+
+                    print(f"Notification ID: {notification['id']}")
+                    print(f"Media: {notification['title']}")
+                    print(f"Status: {status}")
+                    print(f"Message:\n{notification['message']}")
+                    print("-" * 50)
+            else:
+                print("No notification history found.")
         elif args.favorite is not None:
             user = authenticate(load_token(args))
 
@@ -276,7 +396,7 @@ def main(argv=None):
                 raise ValueError("Media ID does not exist.")
 
             with get_connection() as conn:
-                conn.execute(
+                cursor = conn.execute(
                     """
                     INSERT OR IGNORE INTO favorites(user_id, media_id)
                     VALUES(?, ?)
@@ -284,10 +404,15 @@ def main(argv=None):
                     (user["id"], args.favorite)
                 )
 
-            print(
-                "Media added to favorites. "
-                "You will receive CLI notifications for new reviews."
-            )
+                added = cursor.rowcount == 1
+
+            if added:
+                print(
+                    "Media added to favorites. "
+                    "You will receive CLI notifications for new reviews."
+                )
+            else:
+                print("This media is already in your favorites.")
 
         elif args.add_media:
             media_type, title, genre, description = args.add_media

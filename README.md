@@ -518,3 +518,5 @@ python media_review.py --review 3 5 "Review submitted from terminal three" --tok
 - The `--token` option explicitly selects the user identity for an authenticated CLI operation.
 - Each user's review is associated with their authenticated user ID.
 - Tokens expire according to `JWT_EXPIRY_MINUTES`; log in again when they expire.
+
+$keys = docker exec media-review-redis redis-cli -a MediaReviewRedisLocal2026 --no-auth-warning --scan --pattern "media-review:*"
