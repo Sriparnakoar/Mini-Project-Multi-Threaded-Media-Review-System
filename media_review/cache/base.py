@@ -1,0 +1,9 @@
+from abc import ABC, abstractmethod
+
+class Cache(ABC):
+    @abstractmethod
+    def get(self, key): ...
+    @abstractmethod
+    def set(self, key, value, ttl): ...
+    @abstractmethod
+    def delete(self, key): ...
