@@ -6,8 +6,6 @@ from datetime import datetime, timezone
 
 # Project root directory
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-
-# Session file location
 SESSION_FILE = PROJECT_ROOT / "session.json"
 
 

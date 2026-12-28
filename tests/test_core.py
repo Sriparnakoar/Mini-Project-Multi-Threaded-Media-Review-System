@@ -12,7 +12,11 @@ from media_review.config import settings
 
 def setup_db(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "database_path", str(tmp_path / "test.sqlite"))
-    monkeypatch.setattr(settings, "jwt_secret", "unit-test-secret-long-enough")
+    monkeypatch.setattr(
+    settings,
+    "jwt_secret",
+    "unit-test-secret-for-jwt-signing-2026"
+)
     initialize_database()
 
 def test_password_hashing():
@@ -21,7 +25,11 @@ def test_password_hashing():
     assert not verify_password("wrong-password", encoded)
 
 def test_jwt_roundtrip(monkeypatch):
-    monkeypatch.setattr(settings, "jwt_secret", "unit-test-secret-long-enough")
+    monkeypatch.setattr(
+    settings,
+    "jwt_secret",
+    "unit-test-secret-for-jwt-signing-2026"
+)
     token = create_access_token(7, "tester")
     assert decode_access_token(token)["sub"] == 7
 
