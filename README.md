@@ -1,13 +1,48 @@
 # CLI Media Review System
 
-A modular Python CLI application built using SQLite, JWT authentication, Redis TTL caching, multithreaded CSV imports, Factory Pattern, Observer Pattern, and pytest.
+A modular Python CLI application built using **SQLite, JWT authentication, Redis TTL caching, multithreaded CSV imports, Factory Pattern, Observer Pattern, and pytest**.
 
-## 1. Setup (Windows PowerShell)
+Users can register, log in, browse movies, web shows and songs, submit reviews, manage favorites, receive notifications, and get recommendations.
+
+---
+
+## 1. First-Time User Quick Start
+
+Follow these steps in order if you are running the project for the first time.
+
+### Step 1: Clone the repository
+
+```powershell
+git clone <your-repository-url>
+cd media_review_system
+```
+
+### Step 2: Create and activate a virtual environment
 
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
+```
+
+If PowerShell blocks script execution, run:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+### Step 3: Install dependencies
+
+```powershell
+python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+```
+
+### Step 4: Configure environment variables
+
+Create your local `.env` file:
+
+```powershell
 Copy-Item .env.example .env
 ```
 
@@ -17,11 +52,7 @@ Generate a secure JWT secret:
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Add the generated secret to `.env`.
-
-## 2. Environment Configuration
-
-Configure your `.env` file:
+Copy the generated value into `.env`:
 
 ```env
 JWT_SECRET=your_generated_secret
@@ -34,59 +65,119 @@ REDIS_URL=redis://localhost:6379/0
 REDIS_KEY_PREFIX=media-review:
 ```
 
-If your local Redis container requires password authentication, configure `REDIS_URL` with your Redis password:
-
-```env
-REDIS_URL=redis://:<your-redis-password>@localhost:6379/0
-```
-
 **Important:**
 - Never commit `.env` to Git.
-- Do not hardcode Redis credentials in Python source files.
-- Use environment variables or a secret manager for credentials.
-- For local testing without Docker, set `CACHE_BACKEND=memory`.
+- Never hardcode credentials in Python source files.
+- Use a different JWT secret for your own local environment.
+- For local testing without Redis, configure `CACHE_BACKEND=memory`.
 
-## 3. Start Redis Using Docker
+### Step 5: Start Redis (optional but recommended)
 
-Check whether Docker is running:
+If Docker is installed and running:
 
 ```powershell
 docker ps
 ```
 
-Start Redis if the container already exists but is stopped:
+Start your existing Redis container:
 
 ```powershell
 docker start media-review-redis
 ```
+TO CHECK CONNECTION :
 
-Verify the Redis connection:
+python -c "from dotenv import load_dotenv; load_dotenv(); import os, redis; r=redis.from_url(os.getenv('REDIS_URL')); print('Redis connection:', r.ping())"
+
+Verify Redis:
 
 ```powershell
 docker exec media-review-redis redis-cli PING
 ```
-
+docker exec -it media-review-redis redis-cli -a MediaReviewRedisLocal2026  PING
 Expected output:
 
 ```text
 PONG
 ```
 
-For password-protected Redis:
+If you do not have Redis or Docker installed, use the in-memory cache:
 
-```powershell
-docker exec media-review-redis redis-cli -a <your-redis-password> --no-auth-warning PING
+```env
+CACHE_BACKEND=memory
 ```
 
-## 4. Initialize Database and Add Starter Media
+The application can then run without a Redis server, using its configured in-memory fallback.
 
-Initialize SQLite:
+### Step 6: Initialize the database
+
+Run this command once when setting up a fresh database:
 
 ```powershell
 python media_review.py --init-db
 ```
 
-Add sample media:
+This initializes the SQLite database and required tables.
+
+### Step 7: Register your first user
+
+```powershell
+python media_review.py --register
+```
+
+Enter your username, email, and password when prompted.
+
+The password is entered securely using a hidden terminal prompt.
+
+### Step 8: Log in
+
+```powershell
+python media_review.py --login --profile default
+```
+
+Enter your username or email and password.
+
+After successful login, the application automatically creates a session file:
+
+```text
+.sessions/
+    default.json
+```
+
+You do not need to manually create this folder or write a JWT token into `.env`.
+
+### Step 9: Explore the application
+
+View all available media:
+
+```powershell
+python media_review.py --list
+```
+
+Search for media:
+
+```powershell
+python media_review.py --search "inter"
+```
+
+View reviews for a media item:
+
+```powershell
+python media_review.py --show-reviews 1
+```
+
+Submit your first review:
+
+```powershell
+python media_review.py --review 1 5 "Excellent movie!" --profile "name"
+```
+
+Congratulations! Your first review has been submitted.
+
+---
+
+## 2. Adding Sample Media
+
+You can add movies, web shows, and songs.
 
 ```powershell
 python media_review.py --add-media movie "Interstellar" "Sci-Fi" "Space exploration"
@@ -96,59 +187,31 @@ python media_review.py --add-media web_show "Dark" "Sci-Fi" "Time-travel mystery
 python media_review.py --add-media song "Bohemian Rhapsody" "Rock" "Classic rock song"
 ```
 
-## 5. User Registration and JWT Session Management
+The media ID generated by the application can be used in review and favorite commands.
 
-Register a user:
+---
+
+## 3. Available CLI Commands
+
+### Authentication and session management
+
+| Command | Description |
+|---|---|
+| `--register` | Register a new user |
+| `--login` | Log in to the application |
+| `--logout` | Log out and remove the selected local session |
+| `--profile NAME` | Select a session profile |
+| `--token TOKEN` | Explicitly provide a JWT token |
+
+Examples:
 
 ```powershell
 python media_review.py --register
+
+python media_review.py --login --profile default
+
+python media_review.py --logout --profile default
 ```
-
-Log in:
-
-```powershell
-python media_review.py --login
-```
-
-After successful login, the application stores the generated JWT access token in the local `session.json` file.
-
-Example session structure:
-
-```json
-{
-    "access_token": "<generated-jwt-token>"
-}
-```
-
-The token is generated dynamically. You should not manually write your JWT token into `.env`.
-
-### Why use session.json?
-
-- `.env` stores application configuration and secrets.
-- `session.json` stores the current user's authentication session.
-- The JWT token is generated after successful authentication.
-- The application uses the stored token for authenticated operations.
-- Logging out should clear the local session file.
-
-### Important security rules
-
-Never commit the following files:
-
-```text
-.env
-session.json
-data/media_review.db
-data/media_review.db-wal
-data/media_review.db-shm
-```
-
-Add them to `.gitignore`.
-
-If multiple CLI terminals are used for different users, remember that they share the same `session.json` file. Save each user's token separately in the respective PowerShell session when testing concurrent users, and pass it using `--token` if your CLI requires that option.
-
-JWT tokens expire after the configured `JWT_EXPIRY_MINUTES` (default: 60).
-
-## 6. Available CLI Commands
 
 ### Media browsing
 
@@ -163,16 +226,24 @@ python media_review.py --show-reviews 1
 ### Review management
 
 ```powershell
-python media_review.py --review 1 4.5 "Excellent story"
+python media_review.py --review 1 5 "Excellent story" --profile "name"
+
+python media_review.py --review 2 4 "Great visuals and acting" --profile "name"
+```
+
+The review command accepts:
+
+```text
+--review MEDIA_ID RATING COMMENT
 ```
 
 ### Bulk review import
 
 ```powershell
-python media_review.py --bulk-review reviews.csv --workers 5
+python media_review.py --bulk-review reviews.csv --workers 5 --profile "name"
 ```
 
-CSV format:
+Example CSV:
 
 ```csv
 media_id,rating,comment
@@ -181,39 +252,122 @@ media_id,rating,comment
 3,5,"Great nostalgic thriller"
 ```
 
-All rows in one CSV import belong to the authenticated user.
+All imported rows belong to the currently authenticated user.
 
 ### Top-rated media
 
 ```powershell
-python media_review.py --top-rated
+python media_review.py --top-rated --profile alice
 ```
-
-The command calculates average ratings and review counts for media items.
 
 ### Personalized recommendations
 
 ```powershell
-python media_review.py --recommend
+python media_review.py --recommend --profile alice
 ```
 
-If supported by your CLI, specify a result limit:
+Specify a result limit if supported:
 
 ```powershell
-python media_review.py --recommend --limit 10
+python media_review.py --recommend --limit 10 --profile "name"
 ```
 
 ### Favorites and notifications
 
-```powershell
-python media_review.py --favorite 1
+Add a media item to favorites:
 
-python media_review.py --notification 1
+```powershell
+python media_review.py --favorite 1 --profile "name"
 ```
 
-Notifications are generated when another user reviews media that a user has favorited.
+View notifications:
 
-## 7. Redis TTL Caching
+```powershell
+python media_review.py --notification 1 --profile "name"
+```
+
+---
+
+## 4. Multiple Users and Multiple Terminals
+
+The application supports separate local sessions using profiles.
+
+A profile identifies which saved session should be used by a CLI command.
+
+### Terminal 1 – Alice
+
+Log in:
+
+```powershell
+python media_review.py --login --profile alice
+```
+
+Submit a review:
+
+```powershell
+python media_review.py --review 1 5 "Excellent movie!" --profile alice
+```
+
+### Terminal 2 – Bob
+
+Log in:
+
+```powershell
+python media_review.py --login --profile bob
+```
+
+Submit a review:
+
+```powershell
+python media_review.py --review 2 4 "Amazing show!" --profile bob
+```
+
+### Terminal 3 – Carol
+
+Log in:
+
+```powershell
+python media_review.py --login --profile carol
+```
+
+Submit a review:
+
+```powershell
+python media_review.py --review 3 5 "Loved this movie!" --profile carol
+```
+
+The application creates separate session files automatically:
+
+```text
+.sessions/
+    alice.json
+    bob.json
+    carol.json
+```
+
+Each profile maintains its own JWT token, so logging in or logging out with one profile does not overwrite another profile's local session.
+
+**Important:** If you omit `--profile`, the application uses the `default` profile. Use different profile names when testing different users in separate terminals.
+
+### Logging out
+
+```powershell
+python media_review.py --logout --profile alice
+```
+
+This removes Alice's local session file.
+
+### Session expiration
+
+JWT tokens expire according to `JWT_EXPIRY_MINUTES`.
+
+When an expired or invalid token is checked during a later command, the application removes the corresponding local session file and asks the user to log in again.
+
+Session cleanup is performed when the session is accessed; it is not a background process that runs at the exact expiration time.
+
+---
+
+## 5. Redis TTL Caching
 
 Redis is used to cache frequently accessed review data.
 
@@ -222,15 +376,16 @@ Configuration:
 ```env
 CACHE_BACKEND=redis
 CACHE_TTL_SECONDS=120
+REDIS_URL=redis://localhost:6379/0
 REDIS_KEY_PREFIX=media-review:
 ```
 
 ### Cache workflow
 
 1. The application receives a request to retrieve reviews.
-2. It checks Redis for the cached data.
-3. If the data exists, it returns the cached result.
-4. If the data does not exist, it queries SQLite.
+2. It checks Redis for cached data.
+3. If cached data exists, it returns the cached result.
+4. If no cached data exists, it retrieves the result from SQLite.
 5. The result is stored in Redis with the configured TTL.
 6. When a review is created or updated, the corresponding cache entry is invalidated.
 
@@ -243,11 +398,55 @@ REDIS_KEY_PREFIX=media-review:
 | TTL-based expiration | Data remains until changed or deleted |
 | Shared cache across CLI processes | Source of truth |
 
-If Redis is unavailable during application startup, the application can fall back to the in-memory TTL cache, according to its configured fallback implementation.
+If Redis is unavailable, the configured fallback implementation can use an in-memory TTL cache. The in-memory cache is process-local and is not shared between separate CLI processes.
 
-The in-memory cache is process-local and is not shared across multiple CLI processes.
+---
 
-## 8. Architecture
+## 6. Testing
+
+Install pytest:
+
+```powershell
+python -m pip install pytest
+```
+
+Run the complete test suite:
+
+```powershell
+python -m pytest -v
+```
+
+Run a particular test file:
+
+```powershell
+python -m pytest tests/test_cache.py -v
+```
+
+Check Redis connectivity:
+
+```powershell
+docker exec media-review-redis redis-cli PING
+```
+
+Test the cache implementation:
+
+```powershell
+@'
+from media_review.cache.factory import build_cache
+
+cache = build_cache()
+
+print("Cache:", type(cache).__name__)
+
+cache.set("test:key", {"message": "Cache working"}, 120)
+
+print("Retrieved:", cache.get("test:key"))
+'@ | python -
+```
+
+---
+
+## 7. Architecture
 
 ```text
 media_review/
@@ -284,6 +483,7 @@ media_review/
 
 tests/
 data/
+.sessions/
 ```
 
 ### Factory Pattern
@@ -323,51 +523,11 @@ This design is suitable for a small CLI workload. PostgreSQL is a better choice 
 - Passwords are hashed using PBKDF2-HMAC-SHA256.
 - Authenticated write operations require a valid, unexpired token.
 - Read-only commands do not require authentication.
-- Session tokens are stored locally in `session.json`.
+- Session tokens are stored locally in profile-specific files under `.sessions/`.
 
-## 9. Testing
+---
 
-Install pytest:
-
-```powershell
-python -m pip install pytest
-```
-
-Run the complete test suite:
-
-```powershell
-python -m pytest -v
-```
-
-Run a particular test file:
-
-```powershell
-python -m pytest tests/test_cache.py -v
-```
-
-Test Redis connectivity:
-
-```powershell
-docker exec media-review-redis redis-cli PING
-```
-
-Test the Redis cache implementation through Python:
-
-```powershell
-@'
-from media_review.cache.factory import build_cache
-
-cache = build_cache()
-
-print("Cache:", type(cache).__name__)
-
-cache.set("test:key", {"message": "Redis working"}, 120)
-
-print("Retrieved:", cache.get("test:key"))
-'@ | python -
-```
-
-## 10. Git Workflow
+## 8. Git Workflow
 
 Switch to the development branch:
 
@@ -380,8 +540,6 @@ Pull the latest changes:
 ```powershell
 git pull origin development
 ```
-
-Make your code changes.
 
 Run tests:
 
@@ -398,7 +556,7 @@ git add .
 Commit:
 
 ```powershell
-git commit -m "Improve review notification system"
+git commit -m "Improve media review functionality"
 ```
 
 Push:
@@ -409,7 +567,33 @@ git push origin development
 
 Use feature branches for independent functionality and meaningful commit messages.
 
-## 11. Production Hardening
+---
+
+## 9. Files to Exclude from Git
+
+Add these entries to `.gitignore`:
+
+```gitignore
+.venv/
+__pycache__/
+.pytest_cache/
+
+.env
+.sessions/
+session.json
+
+data/media_review.db
+data/media_review.db-wal
+data/media_review.db-shm
+
+*.pyc
+```
+
+Never commit JWT tokens, passwords, database files, or local configuration secrets.
+
+---
+
+## 10. Production Hardening
 
 This project is a production-oriented learning baseline, not a substitute for a full deployment security review.
 
@@ -425,98 +609,12 @@ Before exposing it to untrusted users, consider:
 - PostgreSQL for concurrent multi-host writes.
 - Secure session and token lifecycle management.
 
-Protect JWT tokens like passwords. Never commit `.env`, `session.json`, access tokens, or database files to Git.
+Protect JWT tokens like passwords. Removing a local session file does not revoke a JWT that has already been copied elsewhere; it remains valid until expiry unless server-side revocation is implemented.
 
 
-### Multi-user Authentication Using Multiple PowerShell Terminals
+TESTS CASES :
+$env:REDIS_TEST_URL = "redis://:MediaReviewRedisLocal2026@localhost:6379/0"
+python -m pytest tests/test_redis_integration.py -v -rs
 
-The application supports testing multiple authenticated users through separate CLI terminals.
-
-Since `session.json` stores the latest logged-in user's token, save each user's JWT into a separate PowerShell variable immediately after login.
-
-**Terminal 1 – Alice**
-
-Register and log in as Alice:
-
-```powershell
-python media_review.py --login
-```
-
-Extract Alice's JWT:
-
-```powershell
-$aliceToken = (Get-Content session.json -Raw | ConvertFrom-Json).access_token
-```
-
-Use Alice's token explicitly:
-
-```powershell
-python media_review.py --review 1 5 "Excellent movie" --token $aliceToken
-```
-
-**Terminal 2 – Bob**
-
-Log in as Bob:
-
-```powershell
-python media_review.py --login
-```
-
-Extract Bob's JWT:
-
-```powershell
-$bobToken = (Get-Content session.json -Raw | ConvertFrom-Json).access_token
-```
-
-Submit a review using Bob's token:
-
-```powershell
-python media_review.py --review 2 4 "Review submitted from terminal two" --token $bobToken
-```
-
-**Terminal 3 – Carol**
-
-Log in as Carol:
-
-```powershell
-python media_review.py --login
-```
-
-Extract Carol's JWT:
-
-```powershell
-$carolToken = (Get-Content session.json -Raw | ConvertFrom-Json).access_token
-```
-
-Submit a review using Carol's token:
-
-```powershell
-python media_review.py --review 3 5 "Review submitted from terminal three" --token $carolToken
-```
-
-### Testing concurrent users
-
-Each PowerShell terminal maintains its own token variable. The explicit `--token` argument allows each command to authenticate as the intended user, even when another terminal has overwritten `session.json`.
-
-Example:
-
-```powershell
-# Terminal 1 – Alice
-python media_review.py --review 1 5 "Review submitted from terminal one" --token $aliceToken
-
-# Terminal 2 – Bob
-python media_review.py --review 2 4 "Review submitted from terminal two" --token $bobToken
-
-# Terminal 3 – Carol
-python media_review.py --review 3 5 "Review submitted from terminal three" --token $carolToken
-```
-
-**Important:**
-- PowerShell variables are local to their respective terminal sessions.
-- Extract the token immediately after each successful login.
-- Do not copy JWT tokens into source code or commit them to Git.
-- The `--token` option explicitly selects the user identity for an authenticated CLI operation.
-- Each user's review is associated with their authenticated user ID.
-- Tokens expire according to `JWT_EXPIRY_MINUTES`; log in again when they expire.
-
-$keys = docker exec media-review-redis redis-cli -a MediaReviewRedisLocal2026 --no-auth-warning --scan --pattern "media-review:*"
+python -m pytest -v    
+python -m pytest tests/test_notifications.py::test_mark_read_only_for_owner -v  
