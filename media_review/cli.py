@@ -55,9 +55,9 @@ def load_token(args):
     """
     Priority:
     1. Explicit token passed through CLI.
-    2. Token stored in session.json.
+    2. Token stored in the selected profile's session file.
     """
-    return args.token or load_session()
+    return args.token or load_session(args.profile)
 
 
 def build_parser():
@@ -111,7 +111,11 @@ def build_parser():
         default=5,
         help="Bulk worker threads (default: 5)"
     )
-
+    parser.add_argument(
+        "--profile",
+        default="default",
+        help="Select the user session profile (default: default)"
+    )
     parser.add_argument("--limit", type=int, default=10)
 
     return parser
@@ -122,23 +126,32 @@ def prompt_register():
     password = getpass.getpass("Password (min 10 chars): ")
     print(AuthService().register(username, email, password))
 
-
-def prompt_login():
+def prompt_login(profile):
     username = input("Username or email: ").strip()
-
     password = getpass.getpass("Password: ")
 
     token = AuthService().login(username, password)
 
-    if not token:
-        print("Login failed.")
-        return
-
-    save_session(token)
+    save_session(token, profile)
 
     print("Login successful!")
-    print("Your session has been saved in session.json.")
-    print("You can now use protected commands.")
+
+# def prompt_login():
+#     username = input("Username or email: ").strip()
+
+#     password = getpass.getpass("Password: ")
+
+#     token = AuthService().login(username, password)
+
+#     if not token:
+#         print("Login failed.")
+#         return
+
+#     save_session(token)
+
+#     print("Login successful!")
+#     print("Your session has been saved in session.json.")
+#     print("You can now use protected commands.")
 
 def print_rows(rows):
     if not rows:
@@ -291,12 +304,16 @@ def main(argv=None):
 
         elif args.register:
             prompt_register()
-
         elif args.login:
-            prompt_login()
+            prompt_login(args.profile)
 
         elif args.logout:
-            clear_session()
+            clear_session(args.profile)
+        # elif args.login:
+        #     prompt_login()
+
+        # elif args.logout:
+        #     clear_session()
 
         elif args.list:
             print_rows(MediaRepository().list_all())
@@ -326,14 +343,14 @@ def main(argv=None):
 
         elif args.top_rated:
             print_rows(ReviewRepository().top_rated(args.limit))
-        elif args.recommend:
-            user = authenticate(load_token(args))
+        # elif args.recommend:
+        #     user = authenticate(load_token(args))
 
-            print_rows(
-                ReviewRepository().recommendations(
-                    user["id"], args.limit
-                )
-            )
+        #     print_rows(
+        #         ReviewRepository().recommendations(
+        #             user["id"], args.limit
+        #         )
+        #     )
         elif args.recommend:
             user = authenticate(load_token(args))
 
