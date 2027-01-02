@@ -1,0 +1,25 @@
+# Python
+venv/
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Environment and sessions
+.env
+.env.*
+!.env.example
+.sessions/
+session.json
+
+# Database
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Coverage and logs
+.coverage
+htmlcov/
+*.log

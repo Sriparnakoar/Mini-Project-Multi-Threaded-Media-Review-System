@@ -1,0 +1,17 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: media-review-redis
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "MediaReviewRedisLocal2026"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - media_review_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "MediaReviewRedisLocal2026", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  media_review_redis_data:
